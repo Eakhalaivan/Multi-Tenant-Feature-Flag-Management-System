@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>System Admin - Feature Flags</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #121212;
+      color: #e0e0e0;
+    }
+    header {
+      background-color: #1f1f1f;
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #333;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+    }
+    .container {
+      max-width: 800px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+    }
+    .card {
+      background-color: #1f1f1f;
+      padding: 2rem;
+      border-radius: 8px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    }
+    .hidden {
+      display: none !important;
+    }
+    input {
+      width: 100%;
+      padding: 0.75rem;
+      margin-bottom: 1rem;
+      border: 1px solid #444;
+      border-radius: 4px;
+      background-color: #2c2c2c;
+      color: #fff;
+      box-sizing: border-box;
+    }
+    button {
+      padding: 0.75rem 1.5rem;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    button.danger {
+      background-color: #dc3545;
+    }
+    button.danger:hover {
+      background-color: #a71d2a;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+    }
+    th, td {
+      padding: 0.75rem;
+      text-align: left;
+      border-bottom: 1px solid #333;
+    }
+    th {
+      background-color: #2c2c2c;
+    }
+    .error {
+      color: #ff6b6b;
+      margin-bottom: 1rem;
+    }
+    .form-row {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+    }
+    .form-row input {
+      margin-bottom: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN VIEW -->
+  <div id="login-view" class="container">
+    <div class="card" style="max-width: 400px; margin: 0 auto;">
+      <h2 style="margin-top:0">Super Admin Login</h2>
+      <div id="login-error" class="error hidden"></div>
+      <form id="login-form">
+        <input type="email" id="email" placeholder="Email (admin@system.com)" required>
+        <input type="password" id="password" placeholder="Password (superadmin123)" required>
+        <button type="submit" style="width: 100%">Login</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- DASHBOARD VIEW -->
+  <div id="dashboard-view" class="hidden">
+    <header>
+      <h1>System Admin</h1>
+      <button id="logout-btn" class="danger">Logout</button>
+    </header>
+    
+    <div class="container">
+      <div class="card" style="margin-bottom: 2rem;">
+        <h2 style="margin-top:0">Create Organization</h2>
+        <div id="create-org-error" class="error hidden"></div>
+        <form id="create-org-form" class="form-row">
+          <input type="text" id="org-name" placeholder="Organization Name" required>
+          <button type="submit">Create</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-top:0">Organizations</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>ID</th>
+              <th>Created At</th>
+            </tr>
+          </thead>
+          <tbody id="orgs-table-body">
+            <!-- Orgs injected here -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'http://localhost:3001/api';
+    
+    const loginView = document.getElementById('login-view');
+    const dashboardView = document.getElementById('dashboard-view');
+    const loginForm = document.getElementById('login-form');
+    const createOrgForm = document.getElementById('create-org-form');
+    const logoutBtn = document.getElementById('logout-btn');
+    const orgsTableBody = document.getElementById('orgs-table-body');
+
+    // Check auth on load
+    const token = localStorage.getItem('super_admin_token');
+    if (token) {
+      showDashboard();
+    } else {
+      showLogin();
+    }
+
+    function showLogin() {
+      loginView.classList.remove('hidden');
+      dashboardView.classList.add('hidden');
+    }
+
+    function showDashboard() {
+      loginView.classList.add('hidden');
+      dashboardView.classList.remove('hidden');
+      fetchOrgs();
+    }
+
+    // Login
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const errorDiv = document.getElementById('login-error');
+      
+      try {
+        const res = await fetch(`${API_URL}/auth/super-admin/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const json = await res.json();
+        
+        if (json.success) {
+          localStorage.setItem('super_admin_token', json.data.token);
+          errorDiv.classList.add('hidden');
+          showDashboard();
+        } else {
+          errorDiv.textContent = json.error;
+          errorDiv.classList.remove('hidden');
+        }
+      } catch (err) {
+        errorDiv.textContent = 'Network error';
+        errorDiv.classList.remove('hidden');
+      }
+    });
+
+    // Logout
+    logoutBtn.addEventListener('click', () => {
+      localStorage.removeItem('super_admin_token');
+      showLogin();
+    });
+
+    // Fetch Orgs
+    async function fetchOrgs() {
+      const token = localStorage.getItem('super_admin_token');
+      try {
+        const res = await fetch(`${API_URL}/super-admin/orgs`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const json = await res.json();
+        
+        if (json.success) {
+          renderOrgs(json.data);
+        } else if (res.status === 401 || res.status === 403) {
+          logoutBtn.click();
+        }
+      } catch (err) {
+        console.error('Error fetching orgs', err);
+      }
+    }
+
+    function renderOrgs(orgs) {
+      orgsTableBody.innerHTML = '';
+      if (orgs.length === 0) {
+        orgsTableBody.innerHTML = '<tr><td colspan="3">No organizations found.</td></tr>';
+        return;
+      }
+      orgs.forEach(org => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${org.name}</strong></td>
+          <td style="font-family: monospace; font-size: 0.9em; color: #aaa;">${org.id}</td>
+          <td>${new Date(org.created_at).toLocaleString()}</td>
+        `;
+        orgsTableBody.appendChild(tr);
+      });
+    }
+
+    // Create Org
+    createOrgForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('org-name').value;
+      const token = localStorage.getItem('super_admin_token');
+      const errorDiv = document.getElementById('create-org-error');
+
+      try {
+        const res = await fetch(`${API_URL}/super-admin/orgs`, {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ name })
+        });
+        const json = await res.json();
+        
+        if (json.success) {
+          document.getElementById('org-name').value = '';
+          errorDiv.classList.add('hidden');
+          fetchOrgs(); // refresh list
+        } else {
+          errorDiv.textContent = json.error;
+          errorDiv.classList.remove('hidden');
+        }
+      } catch (err) {
+        errorDiv.textContent = 'Network error';
+        errorDiv.classList.remove('hidden');
+      }
+    });
+
+  </script>
+</body>
+</html>
